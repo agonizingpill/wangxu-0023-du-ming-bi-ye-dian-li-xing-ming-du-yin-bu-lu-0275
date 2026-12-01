@@ -39,6 +39,9 @@ def upload(conn, code, person, data, user):
         (data.ref, code, person, member["consent_revision"], data.tokens, wav, checksum, duration, user),
     ).fetchone()
     job = enqueue(conn, "suggest_pronunciation", {"ref": data.ref})
+    # Re-screen the whole ceremony so two takes submitted together still find
+    # each other; existing findings are never duplicated.
+    enqueue(conn, "scan_origin", {"ceremony": code})
     return {"clip": row, "job": job}
 
 

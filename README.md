@@ -29,4 +29,14 @@ curl http://127.0.0.1:18602/health
 
 候选模型针对独立维护的同语种音素示例拟合一到三元组 TF-IDF，算归一化余弦相似度并输出三项候选。榜首低于 .24，或前两名差距不超过 .08，需核准台队标记。同名检测基于 Unicode NFKC 与 casefold。同名即使候选领先也需核准标记。音频本体用于人员听校，模型只接收人工提交的音素序列。现行许可下同一片音频在同场只能登记一次。
 
-编排使用 Python 3.11、FastAPI、PostgreSQL、Redis、worker 和 Nginx。业务在 `backend/domain`，约束及外键在 `backend/migrations`，账号和候选词表用 `backend/scripts/seed_demo.py` 幂等安装。角色见 `001_core.sql` 和路由依赖。语种、许可、音频状态与 cue 类型见 `roster.py`、`consent_records.py` 和 `010`、`020`、`040` 业务迁移。可用 `pip install -r backend/requirements.txt` 安装依赖并设置 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET`、`PROJECT_ID`，于 `backend` 本机启动 API `uvicorn main:app` 和 worker `python -m core.queue_worker`。许可证见 [LICENSE](LICENSE)。
+## 同源录音判别
+
+同一段读名被剪短、改音量或重采样后挂到两位学员名下时，纯字节去重无法识别。系统在 `050_origin_provenance.sql` 增加同源判别，与候选词表完全隔离，只用标注录音拟合：
+
+- `acoustics.py` 把 WAV 统一到 16 kHz，提取 25 ms / 5 ms 的均值归一化 log-mel 与差分帧；对增益（含硬削波）、16/24 kHz 重采样、首尾裁剪和 ±20% 以内变速做不变性匹配，输出每段各自的重合起止毫秒、帧余弦、覆盖率、能量秩相关和电平比。不调用任何媒体编解码器。
+- 判别器是 L2 正则逻辑回归（`origin_model.py`）。标注库按层确定性切成训练折与验收折，同一条 clip 不会同时出现在两折，拟合摘要（digest）记录全部标注 clip、标签与特征；验收准确率与留出分数随模型落库。
+- 每次补交录音都入队 `scan_origin`，对同典礼跨人对两两比对；两份录音同时提交也能互相查到。已有结论的对不重复开复核，被驳回（误报）的对不会因重新扫描自动复活。
+- 命中对写入 `origin_findings`，状态为 `open`，并给出两段各自的重合位置。无论 take 当前是待校还是已 `verified`，听校与 cue 封存都被 `assert_release_clear` 拦下。
+- 听校接口 `POST /origin-findings/{id}/review` 只做窄处置：`dismiss` 仅解除这一对（误报）；`return_a`/`return_b` 仅退回错挂的那一份并写入 `rejected_takes`，该份涉及的其它疑点仍然拦住。同一对不可二次复核，重试扫描也不重复建单。
+
+## 编排与运行 Python 3.11、FastAPI、PostgreSQL、Redis、worker 和 Nginx。业务在 `backend/domain`，约束及外键在 `backend/migrations`，账号和候选词表用 `backend/scripts/seed_demo.py` 幂等安装。角色见 `001_core.sql` 和路由依赖。语种、许可、音频状态与 cue 类型见 `roster.py`、`consent_records.py` 和 `010`、`020`、`040` 业务迁移。可用 `pip install -r backend/requirements.txt` 安装依赖并设置 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET`、`PROJECT_ID`，于 `backend` 本机启动 API `uvicorn main:app` 和 worker `python -m core.queue_worker`。许可证见 [LICENSE](LICENSE)。

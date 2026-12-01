@@ -5,6 +5,7 @@ import json
 from pydantic import BaseModel
 
 from core.errors import DomainError
+from domain import origin_provenance
 from domain.roster import Code
 
 
@@ -35,6 +36,7 @@ def build(conn, code):
         elif row["duplicate"] and not row["matched_marshal_code"]:
             raise DomainError(409, "A same-name roster addition requires marshal verification of the earlier witness")
         else:
+            origin_provenance.assert_release_clear(conn, row["ref"])
             cue.update(kind="approved_clip", display_name=row["display_name"], clip_ref=row["ref"],
                        clip_sha256=row["hash_sha256"])
         result.append(cue)

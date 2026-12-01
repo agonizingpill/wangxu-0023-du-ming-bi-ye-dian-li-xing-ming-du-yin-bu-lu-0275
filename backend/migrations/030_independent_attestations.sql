@@ -6,7 +6,9 @@ CREATE TABLE pronunciation_attestations (
     desk_note text NOT NULL
 );
 CREATE TABLE rejected_takes (
-    clip_ref text PRIMARY KEY REFERENCES pronunciation_clips(ref),
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    clip_ref text NOT NULL REFERENCES pronunciation_clips(ref),
     reason text NOT NULL,
-    rejected_by text NOT NULL REFERENCES users(username)
+    rejected_by text NOT NULL REFERENCES users(username),
+    rejected_at timestamptz NOT NULL DEFAULT now()
 );

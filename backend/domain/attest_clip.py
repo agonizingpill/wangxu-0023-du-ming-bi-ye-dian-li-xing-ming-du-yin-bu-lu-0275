@@ -3,7 +3,7 @@ from pydantic import BaseModel, StringConstraints
 from typing import Annotated
 
 from core.errors import DomainError
-from domain import clip_book, roster, suggestion_work
+from domain import clip_book, origin_provenance, roster, suggestion_work
 
 
 class AttestationInput(BaseModel):
@@ -19,6 +19,9 @@ class RejectInput(BaseModel):
 
 def attest(conn, ref, data, actor):
     take = clip_book.clip(conn, ref)
+    # A same-origin hold blocks release no matter what state the take is in,
+    # including one that was already verified elsewhere.
+    origin_provenance.assert_release_clear(conn, ref)
     if take["status"] != "ready" or take["uploader"] == actor:
         raise DomainError(409, "Take needs a ready independent desk witness")
     member = clip_book.allowed(conn, take["ceremony"], take["person_code"])
